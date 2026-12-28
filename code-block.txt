@@ -1,0 +1,181 @@
+-- Universal Script Hub
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- GUI Creation
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "HubGUI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Main Frame
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 300, 0, 400)
+MainFrame.Position = UDim2.new(0, 10, 0, 10)
+MainFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+MainFrame.BackgroundTransparency = 0.2
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
+
+-- Title
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 30)
+Title.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+Title.Text = "Universal Hub"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 18
+Title.Font = Enum.Font.GothamBold
+Title.Parent = MainFrame
+
+-- Toggle Buttons
+local function createToggle(name, yPos, callback)
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(0.9, 0, 0, 30)
+    button.Position = UDim2.new(0.05, 0, 0, yPos)
+    button.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    button.Text = name .. ": OFF"
+    button.TextColor3 = Color3.fromRGB(255, 255, 255)
+    button.TextSize = 14
+    button.Parent = MainFrame
+    
+    local enabled = false
+    button.MouseButton1Click:Connect(function()
+        enabled = not enabled
+        button.Text = name .. (enabled and ": ON" or ": OFF")
+        button.BackgroundColor3 = enabled and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(60, 60, 60)
+        callback(enabled)
+    end)
+end
+
+-- Fly Function
+local flyConnection
+local flySpeed = 50
+local function toggleFly(enabled)
+    if flyConnection then
+        flyConnection:Disconnect()
+        flyConnection = nil
+        local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid:ChangeState(Enum.HumanoidStateType.Running)
+        end
+        return
+    end
+    
+    local character = LocalPlayer.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+    
+    if not humanoid or not rootPart then return end
+    
+    humanoid:ChangeState(Enum.HumanoidStateType.Flying)
+    
+    flyConnection = RunService.RenderStepped:Connect(function()
+        local moveDirection = Vector3.new(
+            UserInputService:GetMouseDelta().X * 0.1,
+            0,
+            UserInputService:GetMouseDelta().Y * 0.1
+        )
+        
+        local horizontal = Vector3.new(
+            (UserInputService:IsKeyDown(Enum.KeyCode.D) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.A) and 1 or 0),
+            0,
+            (UserInputService:IsKeyDown(Enum.KeyCode.W) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.S) and 1 or 0)
+        )
+        
+        local vertical = (UserInputService:IsKeyDown(Enum.KeyCode.Space) and 1 or 0) - (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) and 1 or 0)
+        
+        local velocity = (horizontal * flySpeed) + (Vector3.new(0, vertical * flySpeed, 0))
+        velocity = Camera.CFrame:VectorToWorldSpace(velocity)
+        
+        rootPart.Velocity = velocity
+        rootPart.AssemblyLinearVelocity = velocity
+    end)
+end
+
+-- Hitbox Expander (Invisible)
+local hitboxConnection
+local hitboxSize = 5
+local function toggleHitbox(enabled)
+    if hitboxConnection then
+        hitboxConnection:Disconnect()
+        hitboxConnection = nil
+        return
+    end
+    
+    hitboxConnection = RunService.RenderStepped:Connect(function()
+        local character = LocalPlayer.Character
+        if not character then return end
+        
+        local rootPart = character:FindFirstChild("HumanoidRootPart")
+        if not rootPart then return end
+        
+        -- Expand hitbox by modifying size
+        rootPart.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
+        
+        -- Keep invisible by adjusting transparency
+        for _, part in ipairs(character:GetChildren()) do
+            if part:IsA("BasePart") and part.Name ~= "HumanoidRootPart" then
+                part.Transparency = 1
+            end
+        end
+    end)
+end
+
+-- Speed Boost
+local speedConnection
+local speedMultiplier = 2
+local function toggleSpeed(enabled)
+    if speedConnection then
+        speedConnection:Disconnect()
+        speedConnection = nil
+        local humanoid = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = 16 -- Reset to default
+        end
+        return
+    end
+    
+    speedConnection = RunService.RenderStepped:Connect(function()
+        local character = LocalPlayer.Character
+        local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+            humanoid.WalkSpeed = 16 * speedMultiplier
+        end
+    end)
+end
+
+-- Create UI Toggles
+createToggle("Fly", 40, toggleFly)
+createToggle("Hitbox", 80, toggleHitbox)
+createToggle("Speed Boost", 120, toggleSpeed)
+
+-- Optional: Keyboard shortcuts
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    
+    if input.KeyCode == Enum.KeyCode.F then
+        toggleFly(not (flyConnection ~= nil))
+    elseif input.KeyCode == Enum.KeyCode.H then
+        toggleHitbox(not (hitboxConnection ~= nil))
+    elseif input.KeyCode == Enum.KeyCode.V then
+        toggleSpeed(not (speedConnection ~= nil))
+    end
+end)
+
+-- Character respawn handling
+LocalPlayer.CharacterAdded:Connect(function()
+    if flyConnection then
+        toggleFly(false)
+        toggleFly(true)
+    end
+    if speedConnection then
+        toggleSpeed(false)
+        toggleSpeed(true)
+    end
+end)
